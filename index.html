@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Вход в систему</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #050a0f; --cyan: #00f0ff; --cyan-dim: #005f66; --red: #ff3366;
+  }
+  body {
+    margin: 0; padding: 0; height: 100vh; background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #fff; overflow: hidden;
+  }
+  
+  .header { text-align: center; margin-bottom: 40px; z-index: 10; }
+  .header h1 { font-size: 14px; letter-spacing: 4px; color: var(--cyan); margin: 0 0 10px 0; font-weight: 400; }
+  .header p { font-size: 10px; color: #557; margin: 0; letter-spacing: 2px; }
+
+  /* Контейнер сканера глаза */
+  .eye-scanner {
+    position: relative; width: 220px; height: 220px; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; user-select: none;
+  }
+
+  /* Кольца вокруг глаза */
+  .ring { position: absolute; border-radius: 50%; border: 1px solid var(--cyan-dim); }
+  .ring.outer { width: 100%; height: 100%; border-style: dashed; animation: spin 15s linear infinite; }
+  .ring.middle { width: 75%; height: 75%; border: 2px solid transparent; border-top-color: var(--cyan); border-bottom-color: var(--cyan); animation: spin 4s linear infinite reverse; }
+  .ring.inner { width: 55%; height: 55%; border: 1px solid rgba(0, 240, 255, 0.3); }
+
+  /* Сам глаз (абстрактный) */
+  .eye-shape {
+    width: 80px; height: 80px; border-radius: 50%; background: radial-gradient(circle, #00f0ff 10%, #005f66 40%, #050a0f 80%);
+    box-shadow: 0 0 20px var(--cyan-dim); position: relative; overflow: hidden; transition: 0.3s;
+  }
+  .eye-shape::after {
+    content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 20px; height: 20px; background: #000; border-radius: 50%; box-shadow: 0 0 10px var(--cyan);
+  }
+  
+  /* Зрачок (сужается при активации) */
+  .pupil {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 10px; height: 10px; background: #fff; border-radius: 50%; transition: 0.5s; z-index: 2;
+  }
+
+  /* Линия сканирования (лазер) */
+  .laser {
+    position: absolute; top: 0; left: 0; width: 100%; height: 2px; background: var(--cyan);
+    box-shadow: 0 0 15px 2px var(--cyan); opacity: 0; z-index: 3;
+  }
+
+  /* Уголки прицела */
+  .target-corners { position: absolute; width: 260px; height: 260px; pointer-events: none; opacity: 0.4; }
+  .target-corners::before, .target-corners::after, .tc-bl, .tc-br {
+    content: ""; position: absolute; width: 20px; height: 20px; border: 2px solid var(--cyan);
+  }
+  .target-corners::before { top: 0; left: 0; border-right: none; border-bottom: none; }
+  .target-corners::after { top: 0; right: 0; border-left: none; border-bottom: none; }
+  .tc-bl { bottom: 0; left: 0; border-right: none; border-top: none; }
+  .tc-br { bottom: 0; right: 0; border-left: none; border-top: none; }
+
+  /* Статус */
+  .status { margin-top: 40px; font-size: 11px; letter-spacing: 2px; color: var(--cyan); text-align: center; height: 20px;}
+  .status.error { color: var(--red); text-shadow: 0 0 10px rgba(255,51,102,0.5); }
+  .status.success { color: #00ff88; text-shadow: 0 0 10px rgba(0,255,136,0.5); }
+
+  /* Анимации */
+  @keyframes spin { 100% { transform: rotate(360deg); } }
+  
+  /* Состояния */
+  .eye-scanner.scanning .laser { animation: scanLaser 1s infinite ease-in-out; opacity: 1; }
+  .eye-scanner.scanning .pupil { width: 4px; height: 4px; box-shadow: 0 0 10px #fff; }
+  .eye-scanner.scanning .eye-shape { box-shadow: 0 0 40px var(--cyan); }
+  .eye-scanner.error .eye-shape { background: radial-gradient(circle, #ff3366 10%, #660011 40%, #050a0f 80%); box-shadow: 0 0 20px var(--red); }
+
+  @keyframes scanLaser { 
+    0% { top: 10%; opacity: 0; } 
+    10% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { top: 90%; opacity: 0; } 
+  }
+
+  /* Вспышка */
+  .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 100; transition: opacity 0.2s; }
+  .flash.active { opacity: 1; }
+</style>
+</head>
+<body>
+
+  <div class="flash" id="flash"></div>
+
+  <div class="header">
+    <h1>A.O.E. ОПТИЧЕСКИЙ СКАНЕР</h1>
+    <p>РАСПОЗНАВАНИЕ СЕТЧАТКИ ГЛАЗА</p>
+  </div>
+
+  <div class="eye-scanner" id="scanner">
+    <div class="target-corners"></div>
+    <div class="target-corners"><div class="tc-bl"></div><div class="tc-br"></div></div>
+    
+    <div class="ring outer"></div>
+    <div class="ring middle"></div>
+    <div class="ring inner"></div>
+    
+    <div class="eye-shape">
+      <div class="pupil"></div>
+    </div>
+    <div class="laser"></div>
+  </div>
+
+  <div class="status" id="status">КОСНИТЕСЬ ЭКРАНА ДЛЯ СКАНИРОВАНИЯ</div>
+
+<script>
+  const tg = window.Telegram.WebApp;
+  tg.expand(); 
+
+  // НЕ ЗАБУДЬТЕ ЗАМЕНИТЬ НА ЮЗЕРНЕЙМ ВАШЕГО БОТА
+  const BOT_USERNAME = "liner_detective_bot"; 
+
+  const scanner = document.getElementById('scanner');
+  const statusText = document.getElementById('status');
+  const flash = document.getElementById('flash');
+
+  let isScanning = false;
+
+  scanner.addEventListener('pointerdown', () => {
+    if (isScanning) return;
+    isScanning = true;
+    
+    // Вибрация (отклик)
+    if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('heavy');
+
+    scanner.classList.add('scanning');
+    statusText.textContent = "АНАЛИЗ РИСУНКА СЕТЧАТКИ...";
+    statusText.className = "status";
+
+    // Имитация сканирования (2.5 секунды)
+    setTimeout(() => {
+      scanner.classList.remove('scanning');
+      
+      // Вспышка успеха
+      flash.classList.add('active');
+      if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+      
+      setTimeout(() => { flash.classList.remove('active'); }, 150);
+
+      statusText.textContent = "ДОСТУП ПОДТВЕРЖДЕН";
+      statusText.className = "status success";
+
+      // Переброс в бота
+      setTimeout(() => {
+        tg.openTelegramLink(`https://t.me/${BOT_USERNAME}?start=auth_success`);
+        setTimeout(() => tg.close(), 500);
+      }, 1000);
+
+    }, 2500);
+  });
+</script>
+</body>
+</html>
