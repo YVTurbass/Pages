@@ -3,163 +3,270 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Вход в систему</title>
+<meta name="theme-color" content="#090f15">
+<title>AOE — Оперативный центр</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  :root {
-    --bg: #050a0f; --cyan: #00f0ff; --cyan-dim: #005f66; --red: #ff3366;
-  }
-  body {
-    margin: 0; padding: 0; height: 100vh; background: var(--bg);
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #fff; overflow: hidden;
-  }
-  
-  .header { text-align: center; margin-bottom: 40px; z-index: 10; }
-  .header h1 { font-size: 14px; letter-spacing: 4px; color: var(--cyan); margin: 0 0 10px 0; font-weight: 400; }
-  .header p { font-size: 10px; color: #557; margin: 0; letter-spacing: 2px; }
+:root {
+  --bg: #090f15; --surface: #101923; --surface2: #14212d; --line: #263947;
+  --text: #e6edf2; --muted: #91a3af; --cyan: #70d7e7; --cyan-dim: #2e8798;
+  --amber: #d7ad68; --red: #d97878; --green: #83c5a4; --purple: #a99be3;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 0; height: 100vh; background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden; user-select: none;
+}
 
-  /* Контейнер сканера глаза */
-  .eye-scanner {
-    position: relative; width: 220px; height: 220px; display: flex; align-items: center; justify-content: center;
-    cursor: pointer; user-select: none;
-  }
+/* --- ЭКРАНЫ --- */
+.view { display: none; height: 100vh; flex-direction: column; overflow-y: auto; }
+.view.active { display: flex; }
 
-  /* Кольца вокруг глаза */
-  .ring { position: absolute; border-radius: 50%; border: 1px solid var(--cyan-dim); }
-  .ring.outer { width: 100%; height: 100%; border-style: dashed; animation: spin 15s linear infinite; }
-  .ring.middle { width: 75%; height: 75%; border: 2px solid transparent; border-top-color: var(--cyan); border-bottom-color: var(--cyan); animation: spin 4s linear infinite reverse; }
-  .ring.inner { width: 55%; height: 55%; border: 1px solid rgba(0, 240, 255, 0.3); }
+/* --- СКАНЕР ПАЛЬЦА --- */
+#view-scanner {
+  align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 50%, rgba(46,135,152,0.15) 0%, var(--bg) 70%);
+}
+.scanner-container { position: relative; width: 200px; height: 200px; display: flex; align-items: center; justify-content: center; }
+.ring { position: absolute; border-radius: 50%; border: 1px solid var(--cyan-dim); }
+.ring.outer { width: 100%; height: 100%; border-style: dashed; animation: spin 12s linear infinite; }
+.ring.inner { width: 70%; height: 70%; border: 2px solid transparent; border-top-color: var(--cyan); border-bottom-color: var(--cyan); animation: spin 4s linear infinite reverse; }
+.fingerprint {
+  font-size: 70px; color: var(--cyan); text-shadow: 0 0 15px var(--cyan-dim);
+  transition: all 0.4s; cursor: pointer; z-index: 2;
+}
+.fingerprint.active { color: #fff; text-shadow: 0 0 30px var(--cyan), 0 0 60px var(--cyan); transform: scale(1.1); }
+.scan-line {
+  position: absolute; top: 0; left: 0; width: 100%; height: 2px; background: var(--cyan);
+  box-shadow: 0 0 10px var(--cyan); opacity: 0; z-index: 3;
+}
+.scanner-container.scanning .scan-line { animation: scan 1.5s infinite linear; opacity: 1; }
+.scanner-container.scanning .fingerprint { transform: scale(0.9); opacity: 0.7; }
+.status { margin-top: 40px; font-size: 11px; letter-spacing: 2px; color: var(--muted); text-align: center; }
+.status.success { color: var(--green); text-shadow: 0 0 10px var(--green); }
+.flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 100; transition: opacity 0.2s; }
+.flash.active { opacity: 1; }
 
-  /* Сам глаз (абстрактный) */
-  .eye-shape {
-    width: 80px; height: 80px; border-radius: 50%; background: radial-gradient(circle, #00f0ff 10%, #005f66 40%, #050a0f 80%);
-    box-shadow: 0 0 20px var(--cyan-dim); position: relative; overflow: hidden; transition: 0.3s;
-  }
-  .eye-shape::after {
-    content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: 20px; height: 20px; background: #000; border-radius: 50%; box-shadow: 0 0 10px var(--cyan);
-  }
-  
-  /* Зрачок (сужается при активации) */
-  .pupil {
-    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: 10px; height: 10px; background: #fff; border-radius: 50%; transition: 0.5s; z-index: 2;
-  }
+/* --- ГЛАВНЫЙ ЭКРАН (ХАБ) --- */
+.topbar { height: 60px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; background: var(--surface); position: sticky; top: 0; z-index: 10; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.sigil { width: 32px; height: 32px; border: 1px solid var(--cyan-dim); border-radius: 8px; display: grid; place-items: center; color: var(--cyan); font-weight: 800; font-size: 12px; background: rgba(46,135,152,0.1); }
+.brand strong { font-size: 11px; letter-spacing: 1px; display: block; }
+.brand small { font-size: 8px; color: var(--muted); letter-spacing: 1px; }
+.main-content { padding: 16px; padding-bottom: 80px; max-width: 600px; margin: 0 auto; width: 100%; }
+.profile-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface2); }
+.xp-bar { width: 100%; height: 4px; background: #31444f; border-radius: 2px; margin-top: 6px; overflow: hidden; }
+.xp-bar i { display: block; height: 100%; width: 40%; background: var(--cyan); border-radius: 2px; }
+.case-hero { border: 1px solid var(--cyan-dim); border-radius: 12px; padding: 16px; background: linear-gradient(135deg, rgba(24,54,66,.95), rgba(17,30,41,.94)); margin-bottom: 24px; }
+.case-hero h2 { margin: 0 0 6px; font-size: 18px; color: var(--cyan); letter-spacing: 1px; }
+.case-hero p { margin: 0 0 12px; font-size: 11px; color: var(--muted); }
+.btn { display: block; width: 100%; padding: 12px; border-radius: 8px; background: var(--cyan-dim); color: #fff; text-align: center; font-size: 12px; font-weight: bold; border: none; cursor: pointer; text-transform: uppercase; letter-spacing: 1px; }
+.btn:hover { background: var(--cyan); color: var(--bg); }
 
-  /* Линия сканирования (лазер) */
-  .laser {
-    position: absolute; top: 0; left: 0; width: 100%; height: 2px; background: var(--cyan);
-    box-shadow: 0 0 15px 2px var(--cyan); opacity: 0; z-index: 3;
-  }
+.section-title { font-size: 11px; color: var(--muted); letter-spacing: 2px; margin-bottom: 12px; text-transform: uppercase; }
+.case-grid { display: grid; gap: 12px; }
+.case-card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: var(--surface); text-align: left; cursor: pointer; transition: 0.2s; }
+.case-card:hover { border-color: var(--cyan); transform: translateY(-2px); }
+.case-card h3 { margin: 8px 0 4px; font-size: 14px; }
+.case-card p { margin: 0 0 10px; font-size: 10px; color: var(--muted); }
+.tag { display: inline-block; font-size: 8px; padding: 3px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
+.tag.new { border-color: var(--amber); color: var(--amber); }
+.tag.locked { border-color: var(--red); color: var(--red); }
 
-  /* Уголки прицела */
-  .target-corners { position: absolute; width: 260px; height: 260px; pointer-events: none; opacity: 0.4; }
-  .target-corners::before, .target-corners::after, .tc-bl, .tc-br {
-    content: ""; position: absolute; width: 20px; height: 20px; border: 2px solid var(--cyan);
-  }
-  .target-corners::before { top: 0; left: 0; border-right: none; border-bottom: none; }
-  .target-corners::after { top: 0; right: 0; border-left: none; border-bottom: none; }
-  .tc-bl { bottom: 0; left: 0; border-right: none; border-top: none; }
-  .tc-br { bottom: 0; right: 0; border-left: none; border-top: none; }
+/* --- НИЖНЕЕ МЕНЮ --- */
+.bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; height: 65px; background: var(--surface); border-top: 1px solid var(--line); display: flex; justify-content: space-around; align-items: center; z-index: 20; }
+.nav-item { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); font-size: 9px; cursor: pointer; transition: 0.2s; }
+.nav-item.active { color: var(--cyan); }
+.nav-item span.icon { font-size: 20px; }
 
-  /* Статус */
-  .status { margin-top: 40px; font-size: 11px; letter-spacing: 2px; color: var(--cyan); text-align: center; height: 20px;}
-  .status.error { color: var(--red); text-shadow: 0 0 10px rgba(255,51,102,0.5); }
-  .status.success { color: #00ff88; text-shadow: 0 0 10px rgba(0,255,136,0.5); }
+/* --- ЛАБОРАТОРИЯ (УЛИКИ) --- */
+.evidence-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ev-card { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 10px; cursor: pointer; transition: 0.2s; }
+.ev-card.selected { border-color: var(--cyan); box-shadow: 0 0 10px rgba(112,215,231,0.2); }
+.ev-card h4 { margin: 6px 0 2px; font-size: 11px; }
+.ev-card p { margin: 0; font-size: 9px; color: var(--muted); }
 
-  /* Анимации */
-  @keyframes spin { 100% { transform: rotate(360deg); } }
-  
-  /* Состояния */
-  .eye-scanner.scanning .laser { animation: scanLaser 1s infinite ease-in-out; opacity: 1; }
-  .eye-scanner.scanning .pupil { width: 4px; height: 4px; box-shadow: 0 0 10px #fff; }
-  .eye-scanner.scanning .eye-shape { box-shadow: 0 0 40px var(--cyan); }
-  .eye-scanner.error .eye-shape { background: radial-gradient(circle, #ff3366 10%, #660011 40%, #050a0f 80%); box-shadow: 0 0 20px var(--red); }
-
-  @keyframes scanLaser { 
-    0% { top: 10%; opacity: 0; } 
-    10% { opacity: 1; }
-    90% { opacity: 1; }
-    100% { top: 90%; opacity: 0; } 
-  }
-
-  /* Вспышка */
-  .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 100; transition: opacity 0.2s; }
-  .flash.active { opacity: 1; }
+@keyframes spin { 100% { transform: rotate(360deg); } }
+@keyframes scan { 0% { top: 10%; } 50% { top: 90%; } 100% { top: 10%; } }
 </style>
 </head>
 <body>
 
-  <div class="flash" id="flash"></div>
+<div class="flash" id="flash"></div>
 
-  <div class="header">
-    <h1>A.O.E. ОПТИЧЕСКИЙ СКАНЕР</h1>
-    <p>РАСПОЗНАВАНИЕ СЕТЧАТКИ ГЛАЗА</p>
-  </div>
-
-  <div class="eye-scanner" id="scanner">
-    <div class="target-corners"></div>
-    <div class="target-corners"><div class="tc-bl"></div><div class="tc-br"></div></div>
-    
+<!-- ЭКРАН 1: СКАНЕР -->
+<div class="view active" id="view-scanner">
+  <div class="scanner-container" id="scanner">
     <div class="ring outer"></div>
-    <div class="ring middle"></div>
     <div class="ring inner"></div>
-    
-    <div class="eye-shape">
-      <div class="pupil"></div>
-    </div>
-    <div class="laser"></div>
+    <div class="scan-line"></div>
+    <div class="fingerprint" id="fingerprint">👤</div>
   </div>
+  <div class="status" id="scan-status">ПРИЛОЖИТЕ ПАЛЕЦ ДЛЯ ДОСТУПА</div>
+</div>
 
-  <div class="status" id="status">КОСНИТЕСЬ ЭКРАНА ДЛЯ СКАНИРОВАНИЯ</div>
+<!-- ЭКРАН 2: ХАБ -->
+<div class="view" id="view-hub">
+  <header class="topbar">
+    <div class="brand">
+      <div class="sigil">AOE</div>
+      <div>
+        <strong>ОПЕРАТИВНЫЙ ЦЕНТР</strong>
+        <small>УРОВЕНЬ ДОСТУПА 04</small>
+      </div>
+    </div>
+    <div style="color:var(--green); font-size:9px;">● СЕТЬ</div>
+  </header>
+  <div class="main-content">
+    <div class="profile-bar">
+      <div>
+        <div style="font-size:12px; font-weight:bold;">Детектив (Ур. 2)</div>
+        <div class="xp-bar"><i></i></div>
+      </div>
+      <div style="font-size:10px; color:var(--cyan);">XP: 40/100</div>
+    </div>
+
+    <div class="case-hero">
+      <div class="tag new" style="margin-bottom:8px;">АКТИВНОЕ ДЕЛО</div>
+      <h2>Дело №005: Горный отель</h2>
+      <p>Кража секретных чертежей. Подозреваемые опрошены. Требуется анализ улик.</p>
+      <button class="btn" onclick="switchTab('lab')">Продолжить</button>
+    </div>
+
+    <div class="section-title">Доступные дела</div>
+    <div class="case-grid">
+      <div class="case-card" onclick="alert('Дело №001 будет доступно позже')">
+        <span class="tag">ЗАВЕРШЕНО</span>
+        <h3>Дело №001: Двойники</h3>
+        <p>Вы раскрыли подмену личности в лаборатории.</p>
+      </div>
+      <div class="case-card" style="opacity: 0.5; cursor: not-allowed;">
+        <span class="tag locked">ЗАБЛОКИРОВАНО</span>
+        <h3>Дело №002: След памяти</h3>
+        <p>Требуется 3-й уровень доступа.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ЭКРАН 3: ЛАБОРАТОРИЯ -->
+<div class="view" id="view-lab">
+  <header class="topbar">
+    <div class="brand"><div class="sigil">🔬</div><strong style="font-size:12px;">ЛАБОРАТОРИЯ</strong></div>
+    <div style="color:var(--cyan); font-size:10px;" onclick="switchTab('hub')">Закрыть</div>
+  </header>
+  <div class="main-content">
+    <div class="section-title" style="margin-top: 10px;">Выберите две улики, чтобы связать</div>
+    <div class="evidence-grid" id="evidence-board">
+      <div class="ev-card" onclick="toggleEvidence(this)"><span class="tag">ВИДЕО</span><h4>Сбой камеры</h4><p>Запись прервалась</p></div>
+      <div class="ev-card" onclick="toggleEvidence(this)"><span class="tag">ДОКУМЕНТ</span><h4>Лог входов</h4><p>Ключ Лео в 02:05</p></div>
+      <div class="ev-card" onclick="toggleEvidence(this)"><span class="tag">АУДИО</span><h4>Запись рации</h4><p>Голос в темноте</p></div>
+      <div class="ev-card" onclick="toggleEvidence(this)"><span class="tag">ФОТО</span><h4>Кольцо</h4><p>В кармане Виктора</p></div>
+    </div>
+    <button class="btn" style="margin-top: 20px;" onclick="createLink()">Связать улики</button>
+  </div>
+</div>
+
+<!-- НИЖНЕЕ МЕНЮ -->
+<div class="bottom-nav" id="bottom-nav" style="display: none;">
+  <div class="nav-item active" id="nav-hub" onclick="switchTab('hub')">
+    <span class="icon">⌂</span>Центр
+  </div>
+  <div class="nav-item" id="nav-lab" onclick="switchTab('lab')">
+    <span class="icon">⌘</span>Улики
+  </div>
+  <div class="nav-item">
+    <span class="icon">◎</span>Профиль
+  </div>
+</div>
 
 <script>
   const tg = window.Telegram.WebApp;
-  tg.expand(); 
+  tg.expand();
 
-  // НЕ ЗАБУДЬТЕ ЗАМЕНИТЬ НА ЮЗЕРНЕЙМ ВАШЕГО БОТА
-  const BOT_USERNAME = "@DetectiveHub_Bot"; 
-
+  // --- ЛОГИКА СКАНЕРА ---
   const scanner = document.getElementById('scanner');
-  const statusText = document.getElementById('status');
+  const fingerprint = document.getElementById('fingerprint');
+  const statusText = document.getElementById('scan-status');
   const flash = document.getElementById('flash');
-
   let isScanning = false;
 
-  scanner.addEventListener('pointerdown', () => {
+  fingerprint.addEventListener('pointerdown', () => {
     if (isScanning) return;
     isScanning = true;
     
-    // Вибрация (отклик)
     if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('heavy');
 
     scanner.classList.add('scanning');
-    statusText.textContent = "АНАЛИЗ РИСУНКА СЕТЧАТКИ...";
-    statusText.className = "status";
+    fingerprint.classList.add('active');
+    statusText.textContent = "СЧИТЫВАНИЕ ОТПЕЧАТКА...";
 
-    // Имитация сканирования (2.5 секунды)
     setTimeout(() => {
       scanner.classList.remove('scanning');
-      
-      // Вспышка успеха
       flash.classList.add('active');
+      
       if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
       
-      setTimeout(() => { flash.classList.remove('active'); }, 150);
+      setTimeout(() => { 
+        flash.classList.remove('active'); 
+        statusText.textContent = "ДОСТУП РАЗРЕШЕН";
+        statusText.classList.add('success');
+        
+        // Плавный переход на Главный экран
+        setTimeout(() => {
+          document.getElementById('view-scanner').classList.remove('active');
+          document.getElementById('view-hub').classList.add('active');
+          document.getElementById('bottom-nav').style.display = 'flex';
+          
+          // Отправляем боту сигнал, что мы вошли
+          if (tg.sendData) {
+            tg.sendData(JSON.stringify({ action: "auth_success" }));
+          }
+        }, 800);
 
-      statusText.textContent = "ДОСТУП ПОДТВЕРЖДЕН";
-      statusText.className = "status success";
-
-      // Переброс в бота
-      setTimeout(() => {
-        tg.openTelegramLink(`https://t.me/${BOT_USERNAME}?start=auth_success`);
-        setTimeout(() => tg.close(), 500);
-      }, 1000);
-
-    }, 2500);
+      }, 200);
+    }, 1500);
   });
+
+  // --- НАВИГАЦИЯ ---
+  function switchTab(tabId) {
+    if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+    
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + tabId).classList.add('active');
+    
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('nav-' + tabId).classList.add('active');
+  }
+
+  // --- СВЯЗЫВАНИЕ УЛИК (ТЕСТ) ---
+  let selectedEv = [];
+  function toggleEvidence(el) {
+    if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+    el.classList.toggle('selected');
+    
+    if (el.classList.contains('selected')) {
+      selectedEv.push(el);
+      if (selectedEv.length > 2) {
+        let first = selectedEv.shift();
+        first.classList.remove('selected');
+      }
+    } else {
+      selectedEv = selectedEv.filter(e => e !== el);
+    }
+  }
+
+  function createLink() {
+    if (selectedEv.length !== 2) {
+      alert("Выберите ровно две улики для связи!");
+      return;
+    }
+    if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+    alert("Связь зафиксирована! Гипотеза добавлена в дело.");
+    selectedEv.forEach(e => e.classList.remove('selected'));
+    selectedEv = [];
+  }
 </script>
 </body>
 </html>
